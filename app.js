@@ -7,6 +7,8 @@
   var TABS = [
     { id: "today", icon: "✅", label: "오늘의 업무" },
     { id: "status", icon: "📊", label: "채널·경쟁사" },
+    { id: "tracking", icon: "📈", label: "영상 트래킹" },
+    { id: "shop", icon: "🛒", label: "쇼핑·수익" },
     { id: "board", icon: "🗂️", label: "기획 보드" },
     { id: "trend", icon: "🔥", label: "트렌드·이슈" }
   ];
@@ -18,7 +20,9 @@
   var TYPES = ["롱폼", "쇼츠", "릴스"];
 
   var DATA = null;
+  var METRICS = null;
   var state = { tasks: [], board: [] };
+  var trackFilter = "all";
 
   /* ---------- 기본 유틸 ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -82,7 +86,7 @@
     toastTimer = setTimeout(function () { t.classList.remove("show"); }, 1800);
   }
 
-  function copyText(text, btn) {
+  function copyText(text, btn, okMsg) {
     var done = function (ok) {
       if (btn) {
         var label = btn.getAttribute("data-label") || btn.textContent;
@@ -94,7 +98,7 @@
           btn.classList.remove("copied");
         }, 1600);
       }
-      toast(ok ? "클로드 코드에 붙여넣을 프롬프트를 복사했습니다." : "복사에 실패했습니다. 미리보기를 펼쳐 직접 선택해 주세요.");
+      toast(ok ? (okMsg || "클로드 코드에 붙여넣을 프롬프트를 복사했습니다.") : "복사에 실패했습니다. 미리보기를 펼쳐 직접 선택해 주세요.");
     };
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(legacyCopy(text)); });
@@ -710,26 +714,401 @@
     return d;
   }
 
+  /* ---------- 5. 영상 트래킹 ---------- */
+  function toNum(v) { return v == null || isNaN(Number(v)) ? 0 : Number(v); }
+  function meanOf(arr) { return arr.length ? arr.reduce(function (s, x) { return s + x; }, 0) / arr.length : 0; }
+  function snapshotsSorted() {
+    var list = (METRICS && METRICS.snapshots) ? METRICS.snapshots.slice() : [];
+    return list.sort(function (a, b) { return String(a.date) < String(b.date) ? -1 : 1; });
+  }
+  function latestSnapshot() { var s = snapshotsSorted(); return s.length ? s[s.length - 1] : null; }
+  function previousSnapshot() { var s = snapshotsSorted(); return s.length > 1 ? s[s.length - 2] : null; }
+  function typeBadge(t) { return '<span class="badge ' + (t === "쇼츠" ? "blue" : "") + '">' + esc(t) + "</span>"; }
+  function fmtWon(v) { return fmtNum(Math.round(v)) + "원"; }
+
+  /* S = 같은 포맷 최고의 70% 이상 · A = 포맷 평균 이상 · B = 평균 미만 */
+  function gradeOf(views, list) {
+    var nums = list.map(function (x) { return toNum(x.views); });
+    var max = Math.max.apply(null, nums) || 1;
+    var avg = meanOf(nums);
+    if (views >= max * 0.7) return { g: "S", cls: "s" };
+    if (views >= avg) return { g: "A", cls: "a" };
+    return { g: "B", cls: "b" };
+  }
+  function deltaChip(cur, prevViews) {
+    if (prevViews == null) {
+      return '<span class="delta first" title="첫 스냅샷이라 비교 기준이 없습니다. 다음 갱신부터 전일 대비가 표시됩니다.">Δ —</span>';
+    }
+    var diff = cur - prevViews;
+    if (diff === 0) return '<span class="delta zero">Δ ±0</span>';
+    return '<span class="delta ' + (diff > 0 ? "up" : "down") + '">Δ ' + (diff > 0 ? "+" : "−") + fmtNum(Math.abs(diff)) + "</span>";
+  }
+  function statKpi(label, value, delta, unit) {
+    var d;
+    if (delta == null) d = '<div class="kpi-delta none">첫 기록</div>';
+    else if (delta === 0) d = '<div class="kpi-delta none">변동 없음</div>';
+    else d = '<div class="kpi-delta ' + (delta > 0 ? "up" : "down") + '">' + (delta > 0 ? "+" : "−") + fmtNum(Math.abs(delta)) + " <small>전일 대비</small></div>";
+    return '<div class="stat"><div class="k">' + esc(label) + '</div><div class="v">' + esc(value) +
+      (unit ? "<small>" + esc(unit) + "</small>" : "") + "</div>" + d + "</div>";
+  }
+  function gapRow(label, val, ratio, kind) {
+    return '<div class="gap-row"><span class="gap-label">' + esc(label) + '</span>' +
+      '<span class="gap-track"><i class="' + kind + '" style="width:' + Math.max(2, Math.round(ratio * 100)) + '%"></i></span>' +
+      '<b class="gap-val">' + fmtNum(val) + "</b></div>";
+  }
+
+  function renderTracking() {
+    var v = $("#view-tracking");
+    v.innerHTML = "";
+    var head = el("div", "view-head");
+    head.innerHTML =
+      "<h2>영상 트래킹 · 수치화</h2>" +
+      "<p>매일 08:00 자동 갱신으로 영상별 조회수를 누적 기록합니다. 전일 대비 증감(Δ), 성과 등급(S/A/B), 롱폼·쇼츠 격차를 한 화면에서 봅니다.</p>";
+    v.appendChild(head);
+
+    var snap = latestSnapshot();
+    if (!snap) {
+      var nc = el("div", "card");
+      nc.innerHTML = '<div class="card-title">아직 기록이 없습니다</div>' +
+        '<p class="card-sub">metrics-history.json 을 읽지 못했습니다. 같은 폴더에 파일이 있는지 확인해 주세요.</p>';
+      v.appendChild(nc);
+      return;
+    }
+
+    var prev = previousSnapshot();
+    var prevMap = {};
+    if (prev && prev.videos) prev.videos.forEach(function (x) { prevMap[x.title] = toNum(x.views); });
+    var lf = (snap.videos || []).filter(function (x) { return x.type === "롱폼"; });
+    var sh = (snap.videos || []).filter(function (x) { return x.type === "쇼츠"; });
+    var lfViews = lf.map(function (x) { return toNum(x.views); });
+    var shViews = sh.map(function (x) { return toNum(x.views); });
+    var lfMax = lfViews.length ? Math.max.apply(null, lfViews) : 0;
+    var shMax = shViews.length ? Math.max.apply(null, shViews) : 0;
+    var lfAvg = Math.round(meanOf(lfViews));
+    var shAvg = Math.round(meanOf(shViews));
+    var maxGap = lfMax ? shMax / lfMax : 0;
+    var avgGap = lfAvg ? shAvg / lfAvg : 0;
+    var scale = shMax || 1;
+    var shHigh = shViews.filter(function (x) { return x >= 40000; }).length;
+    var lfOver10k = lfViews.filter(function (x) { return x >= 10000; }).length;
+
+    var c = snap.channel || {};
+    var cp = prev && prev.channel ? prev.channel : null;
+    var kpi = el("div", "card");
+    kpi.innerHTML =
+      '<div class="card-head"><div><div class="card-title">채널 전체 수치</div>' +
+      '<div class="card-sub">' + esc(snap.date) + " 기준" + (cp ? " · 직전 " + esc(prev.date) + " 대비" : " · 첫 스냅샷") + "</div></div>" +
+      '<span class="badge lime">스냅샷 ' + snapshotsSorted().length + "회</span></div>" +
+      '<div class="stat-row">' +
+      statKpi("구독자", fmtNum(c.subscribers), cp ? toNum(c.subscribers) - toNum(cp.subscribers) : null, "명") +
+      statKpi("영상 수", fmtNum(c.videoCount), cp ? toNum(c.videoCount) - toNum(cp.videoCount) : null, "개") +
+      statKpi("누적 조회", fmtNum(c.totalViews), cp ? toNum(c.totalViews) - toNum(cp.totalViews) : null, "회") +
+      stat("추적 영상", String(lf.length + sh.length), "편") +
+      "</div>";
+    v.appendChild(kpi);
+
+    var gap = el("div", "card");
+    gap.innerHTML =
+      '<div class="card-head"><div><div class="card-title">롱폼 vs 쇼츠 — 조회수 격차</div>' +
+      '<div class="card-sub">최고 조회수 ' + maxGap.toFixed(1) + "배 · 평균 " + avgGap.toFixed(1) + "배 (막대는 쇼츠 최고 = 100%)</div></div>" +
+      '<span class="badge amber">GAP</span></div>' +
+      '<div class="gap-big">' + maxGap.toFixed(1) + '<small>×</small><span>쇼츠 최고 ' + fmtViews(shMax) +
+      " vs 롱폼 최고 " + fmtViews(lfMax) + "</span></div>" +
+      '<div class="gap-rows">' +
+      gapRow("롱폼 평균", lfAvg, lfAvg / scale, "lf") +
+      gapRow("롱폼 최고", lfMax, lfMax / scale, "lf") +
+      gapRow("쇼츠 평균", shAvg, shAvg / scale, "sh") +
+      gapRow("쇼츠 최고", shMax, shMax / scale, "sh") +
+      "</div>" +
+      '<p class="hint">롱폼 최고 ' + fmtViews(lfMax) + " vs 쇼츠 최고 " + fmtViews(shMax) + ". 쇼츠 " + shHigh +
+      "편이 4만 회를 넘었고, 롱폼은 1만 회를 넘은 편이 " + (lfOver10k ? lfOver10k + "편" : "아직 없습니다") +
+      ". 같은 촬영본에서 쇼츠를 1~2편 더 뽑는 편이 노출을 가장 크게 늘립니다.</p>";
+    v.appendChild(gap);
+
+    var listCard = el("div", "card");
+    listCard.innerHTML =
+      '<div class="card-head"><div><div class="card-title">영상별 조회수 · Δ · 성과 등급</div>' +
+      '<div class="card-sub">표본 ' + (lf.length + sh.length) + "편 · 막대는 같은 포맷 최고 대비 · 등급 S는 포맷 최고의 70% 이상</div></div>" +
+      '<div class="chips" id="trackFilter"></div></div><div id="trackList"></div>';
+    v.appendChild(listCard);
+    var fb = listCard.querySelector("#trackFilter");
+    [{ id: "all", label: "전체" }, { id: "롱폼", label: "롱폼 " + lf.length }, { id: "쇼츠", label: "쇼츠 " + sh.length }].forEach(function (f) {
+      var b = el("button", "chip filter" + (trackFilter === f.id ? " on" : ""), esc(f.label));
+      b.type = "button";
+      b.addEventListener("click", function () { trackFilter = f.id; renderTracking(); });
+      fb.appendChild(b);
+    });
+    drawTrackList(lf, sh, prevMap);
+
+    var hist = el("div", "card");
+    var snaps = snapshotsSorted().slice().reverse();
+    var rows = snaps.map(function (s, i) {
+      var p = snaps[i + 1];
+      var sc = s.channel || {};
+      var pc = p && p.channel ? p.channel : null;
+      function dcell(cur, before) {
+        if (before == null) return '<span class="delta first">—</span>';
+        var diff = toNum(cur) - toNum(before);
+        if (diff === 0) return '<span class="delta zero">±0</span>';
+        return '<span class="delta ' + (diff > 0 ? "up" : "down") + '">' + (diff > 0 ? "+" : "−") + fmtNum(Math.abs(diff)) + "</span>";
+      }
+      return '<div class="hist-row">' +
+        '<div class="hist-date">' + esc(s.date) + (s.isBaseline ? "<small>기준점</small>" : "") + "</div>" +
+        '<div class="hist-cell">' + fmtNum(sc.subscribers) + dcell(sc.subscribers, pc ? pc.subscribers : null) + "</div>" +
+        '<div class="hist-cell">' + fmtNum(sc.videoCount) + dcell(sc.videoCount, pc ? pc.videoCount : null) + "</div>" +
+        '<div class="hist-cell">' + fmtNum(sc.totalViews) + dcell(sc.totalViews, pc ? pc.totalViews : null) + "</div>" +
+        "</div>";
+    }).join("");
+    hist.innerHTML =
+      '<div class="card-head"><div><div class="card-title">스냅샷 기록</div>' +
+      '<div class="card-sub">매일 08:00 누적 · 파일: metrics-history.json</div></div>' +
+      '<span class="badge">' + snaps.length + "일</span></div>" +
+      '<div class="hist-row head"><div>날짜</div><div>구독자</div><div>영상</div><div>누적 조회</div></div>' +
+      rows +
+      '<p class="hint">첫 스냅샷(' + esc(snaps[snaps.length - 1].date) + ')은 기준점입니다. 다음 자동 갱신(매일 08:00)부터 전일 대비 Δ가 채워집니다.' +
+      " 영상별 값은 채널의 최근·인기 롱폼 " + lf.length + "편, 쇼츠 " + sh.length + "편 표본이며 전체 " + fmtNum(c.videoCount) + "편 전수는 아닙니다.</p>";
+    v.appendChild(hist);
+  }
+
+  function drawTrackList(lf, sh, prevMap) {
+    var box = $("#trackList");
+    if (!box) return;
+    box.innerHTML = "";
+    var groups = [];
+    if (trackFilter === "all" || trackFilter === "롱폼") groups.push({ type: "롱폼", items: lf });
+    if (trackFilter === "all" || trackFilter === "쇼츠") groups.push({ type: "쇼츠", items: sh });
+    groups.forEach(function (g) {
+      if (trackFilter === "all") box.appendChild(el("div", "track-group", esc(g.type) + " " + g.items.length + "편"));
+      var list = g.items.slice().sort(function (a, b) { return toNum(b.views) - toNum(a.views); });
+      var max = list.length ? Math.max.apply(null, list.map(function (x) { return toNum(x.views); })) : 1;
+      list.forEach(function (x) {
+        var gi = gradeOf(toNum(x.views), g.items);
+        var meta = [];
+        if (x.duration) meta.push(x.duration);
+        if (x.published) meta.push(x.published);
+        if (x.category) meta.push(x.category);
+        var d = el("div", "trow");
+        d.innerHTML =
+          '<div class="trow-badge">' + typeBadge(x.type) + "</div>" +
+          '<div class="trow-main"><div class="trow-title">' + esc(x.title) + "</div>" +
+          (meta.length ? '<div class="trow-meta">' + esc(meta.join(" · ")) + "</div>" : "") +
+          '<div class="bar"><i style="width:' + Math.max(2, Math.round(toNum(x.views) / max * 100)) + '%"></i></div></div>' +
+          '<div class="trow-right"><div class="trow-views">' + fmtNum(x.views) + "<small>회</small></div>" +
+          deltaChip(toNum(x.views), prevMap[x.title]) + "</div>" +
+          '<span class="grade ' + gi.cls + '" title="S: 포맷 최고의 70% 이상 / A: 포맷 평균 이상 / B: 평균 미만">' + gi.g + "</span>";
+        box.appendChild(d);
+      });
+    });
+  }
+
+  /* ---------- 6. 쇼핑 · 수익 ---------- */
+  function renderShop() {
+    var v = $("#view-shop");
+    v.innerHTML = "";
+    var head = el("div", "view-head");
+    head.innerHTML =
+      "<h2>숏폼 쇼핑 · 수익 구조</h2>" +
+      "<p>쇼츠에 붙일 쿠팡 파트너스 상품과, 내 계정에서 실제로 적용되는 요율(파트너스 3% → 인플루언서 5% → 유튜브 쇼핑 태그 6.7%)을 함께 봅니다.</p>";
+    v.appendChild(head);
+    v.appendChild(roadmapCard());
+    v.appendChild(simulatorCard());
+
+    var pros = DATA.shoppingRecommendations || [];
+    var pc = el("div", "card");
+    pc.innerHTML =
+      '<div class="card-head"><div><div class="card-title">숏폼 고전환 추천 상품 ' + pros.length + "종</div>" +
+      '<div class="card-sub">1~3만 원대 소모품·보호대 · 가격은 2026-11-29 확인, 판매처에 따라 달라짐</div></div>' +
+      '<span class="badge lime">쿠팡 파트너스</span></div><div id="shopList"></div>';
+    v.appendChild(pc);
+    var box = pc.querySelector("#shopList");
+    pros.forEach(function (p) { box.appendChild(shopItem(p)); });
+
+    v.appendChild(guideCard());
+    var note = el("p", "hint");
+    note.textContent = "쿠팡 검색 링크는 상품을 찾는 용도이고, 수수료가 붙는 링크는 파트너스에서 발급한 내 링크(zzirabbing)입니다. 쇼츠는 제품 태그·고정댓글·프로필 링크를 함께 쓰는 방식이 가장 안전합니다.";
+    v.appendChild(note);
+  }
+
+  function roadmapCard() {
+    var rm = DATA.revenueModel || {};
+    var tiers = rm.tiers || [];
+    var road = tiers.map(function (t, i) {
+      return (i ? '<div class="road-arrow" aria-hidden="true">→</div>' : "") +
+        '<div class="road-step ' + (t.tone || "") + '">' +
+        '<div class="road-top"><span class="road-name">' + esc(t.name) + '</span><span class="road-status">' + esc(t.status || "") + "</span></div>" +
+        '<div class="road-rate">' + esc(t.rateLabel) + "</div>" +
+        '<div class="road-cond">' + esc(t.requirements) + "</div>" +
+        "</div>";
+    }).join("");
+    var gate = rm.subscriberGate || {};
+    var pct = gate.required ? Math.min(100, Math.round(toNum(gate.current) / toNum(gate.required) * 100)) : 0;
+    var card = el("div", "card");
+    card.innerHTML =
+      '<div class="card-head"><div><div class="card-title">수익 구조 3단계</div>' +
+      '<div class="card-sub">' + esc(rm.headline || "") + "</div></div>" +
+      '<span class="badge gray">' + esc((rm.account || {}).id || "") + " · " + esc((rm.account || {}).status || "") + "</span></div>" +
+      '<div class="road">' + road + "</div>" +
+      '<div class="gate"><div class="gate-head"><b>구독자 1만 명 게이트</b><span>' + fmtNum(gate.current) + " / " + fmtNum(gate.required) + " · " + esc(gate.label || "") + "</span></div>" +
+      '<div class="progress"><i style="width:' + pct + '%"></i></div></div>' +
+      '<ul class="rule-list">' + (rm.rules || []).map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>";
+    return card;
+  }
+
+  function simInput(id, label, value, unit) {
+    var step = id === "simAov" || id === "simViews" ? "1000" : "0.1";
+    return '<label class="sim-input"><span>' + esc(label) + '</span>' +
+      '<span class="sim-field"><input type="number" id="' + id + '" value="' + esc(value) + '" min="0" step="' + step + '" inputmode="decimal">' +
+      "<em>" + esc(unit) + "</em></span></label>";
+  }
+
+  function simulatorCard() {
+    var rm = DATA.revenueModel || {};
+    var d = rm.simulatorDefaults || {};
+    var card = el("div", "card");
+    card.innerHTML =
+      '<div class="card-head"><div><div class="card-title">예상 수익 시뮬레이터</div>' +
+      '<div class="card-sub">값을 바꾸면 단계별 월 예상 수수료가 바로 계산됩니다</div></div><span class="badge blue">SIM</span></div>' +
+      '<div class="sim-inputs">' +
+      simInput("simViews", "월 쇼츠 조회수", d.monthlyViews, "회") +
+      simInput("simCtr", "링크 클릭률", d.clickRatePct, "%") +
+      simInput("simConv", "구매 전환율", d.conversionPct, "%") +
+      simInput("simAov", "평균 결제액", d.avgOrderValue, "원") +
+      "</div><div id=\"simOut\"></div>";
+    return card;
+  }
+
+  function updateSim() {
+    var out = $("#simOut");
+    if (!out) return;
+    var views = Math.max(0, Number($("#simViews").value) || 0);
+    var ctr = Math.max(0, Number($("#simCtr").value) || 0);
+    var conv = Math.max(0, Number($("#simConv").value) || 0);
+    var aov = Math.max(0, Number($("#simAov").value) || 0);
+    var clicks = views * ctr / 100;
+    var orders = clicks * conv / 100;
+    var gmv = orders * aov;
+    var tiers = (DATA.revenueModel && DATA.revenueModel.tiers) || [];
+    var rows = tiers.map(function (t) {
+      return '<div class="sim-row ' + (t.tone || "") + '">' +
+        '<div class="sim-name"><b>' + esc(t.short || t.name) + "</b><small>" + esc(t.status || "") + "</small></div>" +
+        '<div class="sim-rate">' + esc(t.rateLabel) + "</div>" +
+        '<div class="sim-rev">' + fmtWon(gmv * toNum(t.rate)) + "</div></div>";
+    }).join("");
+    out.innerHTML =
+      '<div class="sim-flow">클릭 <b>' + fmtNum(Math.round(clicks)) + "</b>회 → 구매 <b>" + fmtNum(Math.round(orders * 10) / 10) +
+      "</b>건 → 결제액 <b>" + fmtWon(gmv) + "</b></div>" +
+      '<div class="sim-table">' + rows + "</div>" +
+      '<p class="hint">예상치입니다. 실제 수수료는 취소·반품과 실제 결제 금액에 따라 달라지고, 요율은 링크 생성 화면의 값이 기준입니다.</p>';
+  }
+
+  function copyBtn(label, text, msg) {
+    var b = el("button", "btn ghost sm", label);
+    b.type = "button";
+    b.addEventListener("click", function () { copyText(text || "", b, msg); });
+    return b;
+  }
+
+  function shopItem(p) {
+    var d = el("div", "shop-item");
+    var url = "https://www.coupang.com/np/search?q=" + encodeURIComponent(p.coupangQuery || p.name);
+    var topics = (p.shortsTopics || []).map(function (t) { return '<span class="chip">' + esc(t) + "</span>"; }).join("");
+    var src = p.priceSource || {};
+    d.innerHTML =
+      '<div class="shop-head">' +
+      '<span class="shop-rank">' + esc(String(p.rank)) + "</span>" +
+      '<div class="shop-main"><div class="shop-name">' + esc(p.brand ? p.brand + " " : "") + esc(p.name) + "</div>" +
+      '<div class="shop-meta"><span class="chip sm">' + esc(p.category) + "</span>" +
+      (p.model ? '<span class="chip sm">' + esc(p.model) + "</span>" : "") + "</div></div>" +
+      '<div class="shop-price"><b>' + esc(p.priceRange) + "</b><small>" + esc(p.priceNote) + "</small></div>" +
+      "</div>" +
+      '<div class="shop-point"><b>전환 포인트</b><p>' + esc(p.conversionPoint) + "</p></div>" +
+      '<div class="shop-topics"><span class="shop-label">매칭 숏폼</span>' + topics + "</div>" +
+      '<div class="shop-match">' + esc(p.matchContent) + "</div>" +
+      '<div class="tag-tip"><b>유튜브 쇼핑 태그 팁</b><p>' + esc(p.youtubeShoppingTag) + "</p></div>" +
+      '<div class="btn-row"></div>' +
+      '<div class="src">가격 출처: <a href="' + src.url + '" target="_blank" rel="noopener">' + esc(src.label || "상품 페이지") + "</a></div>";
+    var rowEl = d.querySelector(".btn-row");
+    var a = el("a", "btn green sm", "쿠팡에서 찾기 ↗");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener nofollow sponsored";
+    rowEl.appendChild(a);
+    rowEl.appendChild(copyBtn("3초 훅 복사", p.opening3s, "3초 오프닝 훅 문구를 복사했습니다."));
+    rowEl.appendChild(copyBtn("고정댓글 복사", p.pinnedComment, "고정댓글 문구를 복사했습니다."));
+    return d;
+  }
+
+  function guideCard() {
+    var g = DATA.shoppingGuide || {};
+    var card = el("div", "card");
+    var steps = (g.steps || []).map(function (s) {
+      return '<div class="step"><b>' + esc(s.title) + "</b><p>" + esc(s.body) + "</p></div>";
+    }).join("");
+    var facts = (g.facts || []).map(function (f) {
+      return '<div class="fact"><div class="fact-k">' + esc(f.label) + '</div><div class="fact-v">' + esc(f.value) + "</div>" +
+        '<a class="fact-src" href="' + f.url + '" target="_blank" rel="noopener">' + esc(f.source) + " ↗</a></div>";
+    }).join("");
+    card.innerHTML =
+      '<div class="card-head"><div><div class="card-title">유튜브 쇼핑 붙이는 순서</div>' +
+      '<div class="card-sub">태그·고정댓글·프로필 링크를 함께 써야 클릭이 살아남습니다</div></div><span class="badge lime">GUIDE</span></div>' +
+      '<div class="steps">' + steps + "</div>" +
+      '<div class="disclosure"><b>공정위 대가성 문구</b><p>' + esc(g.disclosure || "") + "</p></div>" +
+      '<div class="btn-row" id="discRow"></div>' +
+      '<div class="card-sub" style="margin:16px 0 8px">확인한 근거</div>' +
+      '<div class="facts">' + facts + "</div>";
+    var b = el("button", "btn green sm", "고지 문구 복사");
+    b.type = "button";
+    b.addEventListener("click", function () { copyText(g.disclosure || "", b, "공정위 대가성 문구를 복사했습니다."); });
+    card.querySelector("#discRow").appendChild(b);
+    return card;
+  }
+
+  function safeRender(fn, viewId, label) {
+    try {
+      fn();
+    } catch (e) {
+      var box = $("#" + viewId);
+      if (box) {
+        box.innerHTML = '<div class="card"><div class="card-title">' + esc(label) + ' 화면을 그리지 못했습니다</div>' +
+          '<p class="card-sub">' + esc(e && e.message ? e.message : String(e)) + "</p></div>";
+      }
+    }
+  }
+
   /* ---------- 시작 ---------- */
-  function boot(data) {
+  function boot(data, metrics) {
     DATA = data;
+    METRICS = metrics;
     initState();
     renderHeader();
     renderTabs();
     renderToday();
     renderStatus();
+    safeRender(renderTracking, "view-tracking", "영상 트래킹");
+    safeRender(renderShop, "view-shop", "쇼핑·수익");
     renderBoard();
     renderTrend();
     drawBoard();
+    ["simViews", "simCtr", "simConv", "simAov"].forEach(function (id) {
+      var i = $("#" + id);
+      if (i) i.addEventListener("input", updateSim);
+    });
+    updateSim();
     switchTab((location.hash || "#today").slice(1));
   }
 
-  fetch("data.json", { cache: "no-store" })
-    .then(function (r) {
+  function loadJson(url) {
+    return fetch(url, { cache: "no-store" }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
-    })
-    .then(boot)
+    });
+  }
+
+  Promise.all([
+    loadJson("data.json"),
+    loadJson("metrics-history.json").catch(function () { return null; })
+  ])
+    .then(function (res) { boot(res[0], res[1]); })
     .catch(function (err) {
       var v = $("#view-today");
       v.classList.add("active");

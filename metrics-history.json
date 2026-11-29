@@ -1,0 +1,239 @@
+{
+  "schemaVersion": 1,
+  "channel": {
+    "name": "민턴루팡",
+    "handle": "@민턴루팡-m1t",
+    "channelId": "UCPEH6bY2lvtUmWWjcq2yrBA",
+    "url": "https://www.youtube.com/channel/UCPEH6bY2lvtUmWWjcq2yrBA"
+  },
+  "rules": {
+    "snapshots": "하루 1개. 최신 스냅샷이 배열 마지막. 매일 08:00 예약 작업이 그날 스냅샷을 append하고, 같은 date가 있으면 덮어쓴다.",
+    "videoMatching": "영상은 title 문자열로 매칭한다(유튜브 제목을 바꾸면 새 영상으로 기록됨). 새 영상은 snapshots[].videos에 추가한다.",
+    "delta": "전일 대비 증감(Δ)은 저장하지 않고 대시보드가 직전 스냅샷과 비교해 계산한다.",
+    "grade": "S = 같은 포맷 최고 조회수의 70% 이상, A = 같은 포맷 평균 이상, B = 평균 미만 (대시보드 계산).",
+    "scope": "영상별 값은 채널 '최근 롱폼 10편·인기 롱폼 8편·최근 쇼츠 8편·인기 쇼츠 8편' 공개 화면에서 읽은 표본이다. 채널 전체 369편 전수 조회가 아니다."
+  },
+  "snapshots": [
+    {
+      "date": "2026-11-29",
+      "capturedAt": "2026-11-29T21:20:00+09:00",
+      "isBaseline": true,
+      "source": "유튜브 공개 채널 페이지(채널 홈·동영상·인기순) 2026-11-29 21:20 KST 확인",
+      "channel": {
+        "subscribers": 2180,
+        "videoCount": 369,
+        "totalViews": 2129840
+      },
+      "videos": [
+        {
+          "title": "루팡의 전위도 한번 볼까?...지금까지 전위 플레이는 잊어라",
+          "type": "롱폼",
+          "views": 9100,
+          "duration": "12:19",
+          "published": "1개월 전",
+          "category": "레슨"
+        },
+        {
+          "title": "진해배드민턴# 준자강 연습경기 라민영 최환경 vs 김이환 김진! 치열한 경기",
+          "type": "롱폼",
+          "views": 8100,
+          "duration": "6:57",
+          "published": "3개월 전",
+          "category": "A vs B"
+        },
+        {
+          "title": "사하스포츠클럽 창립대회_올림픽 메달리스트 황지만 선수 시범경기",
+          "type": "롱폼",
+          "views": 7300,
+          "duration": "12:34",
+          "published": "2개월 전",
+          "category": "대회 스케치"
+        },
+        {
+          "title": "준자강 대회 전 자강의 매운맛! 라민영 최환경 vs 김진 배권영",
+          "type": "롱폼",
+          "views": 5900,
+          "duration": "6:56",
+          "published": "2개월 전",
+          "category": "A vs B"
+        },
+        {
+          "title": "찌니의 두번째 레슨_좋아 죽음(feat. 실성)",
+          "type": "롱폼",
+          "views": 5600,
+          "duration": "11:49",
+          "published": "2개월 전",
+          "category": "레슨"
+        },
+        {
+          "title": "클럽 창립대회_시범경기 스케일_올림픽 메달리스트 황지만!!",
+          "type": "롱폼",
+          "views": 5200,
+          "duration": "10:00",
+          "published": "2개월 전",
+          "category": "대회 스케치"
+        },
+        {
+          "title": "찌니의 세번째 레슨_다음 스트록을 생각하라!",
+          "type": "롱폼",
+          "views": 5100,
+          "duration": "15:26",
+          "published": "1개월 전",
+          "category": "레슨"
+        },
+        {
+          "title": "이건 첫번째 레슨_라운드 스매시 교정 A조에서 살아남기 위한 노력",
+          "type": "롱폼",
+          "views": 5100,
+          "duration": "11:29",
+          "published": null,
+          "category": "레슨"
+        },
+        {
+          "title": "전국 배드민턴 모임투어_EP1_기타등등",
+          "type": "롱폼",
+          "views": 2400,
+          "duration": "18:38",
+          "published": "3주 전",
+          "category": "모임 스케치"
+        },
+        {
+          "title": "배드민턴 팀 기타등등_코치들의 미친 랠리_김태하 김영진 vs 한승훈 신동현",
+          "type": "롱폼",
+          "views": 1400,
+          "duration": "11:08",
+          "published": "9일 전",
+          "category": "A vs B"
+        },
+        {
+          "title": "전위 미끼 투척! 대어를 낚는 스트록",
+          "type": "롱폼",
+          "views": 209,
+          "duration": "11:55",
+          "published": "6시간 전",
+          "category": "레슨"
+        },
+        {
+          "title": "역동작이 걸리는 이유? 스플릿스텝이 필요!",
+          "type": "쇼츠",
+          "views": 50000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "루팡 급수가 의심된다!? D조여?",
+          "type": "쇼츠",
+          "views": 45000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "스매시 하체도 잡아야 한다!",
+          "type": "쇼츠",
+          "views": 44000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "전위에서 사이드로 빠지는 볼 대처!",
+          "type": "쇼츠",
+          "views": 36000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "스매시 후 준비동작에서 라켓의 위치는?",
+          "type": "쇼츠",
+          "views": 33000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "스매시 스윙 스팟! 팔꿈치가 어깨라인 앞으로 먼저 나와야 한다!",
+          "type": "쇼츠",
+          "views": 26000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "대각스매시 근거를 만들자!",
+          "type": "쇼츠",
+          "views": 22000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "가슴 뜨거운 부산 남자들의 모임 ! 기타등등",
+          "type": "쇼츠",
+          "views": 21000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "레슨 때는 잘 됐는데 왜 경기 중엔 안 나올까?",
+          "type": "쇼츠",
+          "views": 17000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "의도하고 치고 의미있는 준비!",
+          "type": "쇼츠",
+          "views": 17000,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "큰 근육이 배드민턴에 미치는 영향 !? 좋을까? 좋지 않을까?",
+          "type": "쇼츠",
+          "views": 2300,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "시간차 모션드롭의 장인!!",
+          "type": "쇼츠",
+          "views": 2200,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "이상적인 공격 패턴_Team. 기타등등",
+          "type": "쇼츠",
+          "views": 1900,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "(원점프)라운드 대각스매시_김태하류",
+          "type": "쇼츠",
+          "views": 1900,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        },
+        {
+          "title": "필살 대각스매시_김태하류!!",
+          "type": "쇼츠",
+          "views": 1100,
+          "duration": null,
+          "published": null,
+          "category": "Shorts"
+        }
+      ]
+    }
+  ]
+}
