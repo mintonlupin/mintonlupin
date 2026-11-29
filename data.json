@@ -6,7 +6,7 @@
     "updateContract": "매일 아침 08:00 예약 작업이 갱신: meta.updatedAt/updatedLabel, channel, longformLatest, longformTop, shortsLatest, shortsTop, instagram, competitors[].subs/videos/latest, issues(신규 이슈 추가·기존 유지), tournaments(D-day는 화면에서 계산), shoppingRecommendations(가격·재고 변동 시 priceNote 갱신), revenueModel(요율·자격 조건 변동 시 갱신). 영상 수치 누적: metrics-history.json의 snapshots 배열 끝에 그날(KST) 스냅샷 1개를 추가한다 — channel(subscribers/videoCount/totalViews)과 videos(title·type·views, 롱폼은 duration·published 포함). 같은 date가 있으면 덮어쓰고, 영상은 title 문자열로 매칭하며 새 영상은 추가한다. 전일 대비 증감(Δ)과 성과 등급은 대시보드가 직전 스냅샷에서 계산하므로 따로 저장하지 않는다. boardSeeds는 최초 1회만 주입되고 이후 사용자 브라우저 저장본을 덮지 않는다.",
     "notes": [
       "모든 채널 수치는 2026-11-30 07:30~07:55(KST) 공개 화면에서 확인한 값입니다.",
-      "구독자 수는 공개 화면의 반올림 표기(2.18천명)를 2,180명으로 환산한 값이라 ±5명 오차가 있을 수 있습니다.",
+      "구독자 수는 공개 화면의 반올림 표기(2.18천명)를 2,180명으로 환산한 값이고, 영상 조회수도 '1.8천·5.1만'처럼 두 자리로 반올림된 표기라 하루 수십 회 수준의 변화는 'Δ ±0'으로 보일 수 있습니다.",
       "누적 조회수는 채널 정보(About) 모달 값 2,130,482회입니다. 어제(2,129,840회) 대비 +642회인데, 신작 롱폼 한 편이 하루에 +1.5천 회 가까이 늘어난 것과 맞지 않아 채널 전체 집계가 하루가량 늦게 반영되는 것으로 보입니다.",
       "영상 제목에 유튜브가 붙이는 해시태그(#배드민턴 등)는 제목 매칭과 기록에서 제외했습니다. 제목 문자열이 바뀌면 대시보드가 새 영상으로 보기 때문입니다.",
       "인스타그램 팔로워·팔로잉은 로그아웃 공개 화면 카운터 값(3,281 / 2,278), 게시물 642개는 페이지 메타 설명 값입니다. 게시물별 조회수·도달은 로그인 없이 볼 수 없어 비워 두었습니다.",
