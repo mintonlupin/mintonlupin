@@ -3,18 +3,26 @@
   "use strict";
 
   var TASK_KEY = "ml.tasks.v1";
-  var BOARD_KEY = "ml.board.v1";
+  var BOARD_KEY = "ml.board.v2";
   var TABS = [
     { id: "today", icon: "✅", label: "오늘의 업무" },
-    { id: "status", icon: "📊", label: "채널 현황" },
+    { id: "status", icon: "📊", label: "채널·경쟁사" },
     { id: "board", icon: "🗂️", label: "기획 보드" },
-    { id: "trend", icon: "🏸", label: "트렌드·대회" }
+    { id: "trend", icon: "🔥", label: "트렌드·이슈" }
   ];
+  var CATEGORIES = [
+    { id: "레슨", hint: "레슨 · 교정 · 기술" },
+    { id: "A vs B 연습경기", hint: "연습경기 · 대결" },
+    { id: "대회·모임 스케치", hint: "대회 · 모임 · 현장" }
+  ];
+  var TYPES = ["롱폼", "쇼츠", "릴스"];
 
   var DATA = null;
+  var state = { tasks: [], board: [] };
 
-  /* ---------- utils ---------- */
+  /* ---------- 기본 유틸 ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
   function el(tag, cls, html) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -23,7 +31,11 @@
   }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      if (c === "&") return "&amp;";
+      if (c === "<") return "&lt;";
+      if (c === ">") return "&gt;";
+      if (c === "\"") return "&quot;";
+      return "&#39;";
     });
   }
   function fmtViews(v) {
@@ -55,9 +67,79 @@
     return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
   }
 
-  /* ---------- state ---------- */
-  var state = { tasks: [], board: [] };
+  /* ---------- 알림 / 복사 ---------- */
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("#toast");
+    if (!t) {
+      t = el("div", "toast");
+      t.id = "toast";
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 1800);
+  }
 
+  function copyText(text, btn) {
+    var done = function (ok) {
+      if (btn) {
+        var label = btn.getAttribute("data-label") || btn.textContent;
+        btn.setAttribute("data-label", label);
+        btn.textContent = ok ? "복사됨 ✓" : "복사 실패";
+        btn.classList.toggle("copied", ok);
+        setTimeout(function () {
+          btn.textContent = label;
+          btn.classList.remove("copied");
+        }, 1600);
+      }
+      toast(ok ? "클로드 코드에 붙여넣을 프롬프트를 복사했습니다." : "복사에 실패했습니다. 미리보기를 펼쳐 직접 선택해 주세요.");
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(legacyCopy(text)); });
+    } else {
+      done(legacyCopy(text));
+    }
+  }
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-1000px";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  /* ---------- 프롬프트 ---------- */
+  function promptBlock(text, title) {
+    if (!text) return el("div");
+    var box = el("details", "prompt-wrap");
+    box.innerHTML = "<summary>" + esc(title || "클로드 코드 편집 프롬프트 미리보기") + "</summary>" +
+      '<pre class="prompt-pre">' + esc(text) + "</pre>";
+    return box;
+  }
+
+  function defaultPrompt(hook, type, category) {
+    var kind = type === "롱폼" ? "롱폼(12분, 1920x1080)" : "세로 " + type + "(22~28초, 1080x1920)";
+    return "[역할] 너는 배드민턴 채널 '민턴루팡'의 편집자다. 원본은 ./input 의 촬영본(mp4)이다.\n" +
+      "[목표] \"" + hook + "\" — " + kind + " 1편을 ffmpeg로 만들어라. (카테고리: " + category + ")\n" +
+      "1) 무음·대기 구간 자동 컷: ffmpeg -i input.mp4 -af silencedetect=noise=-32dB:d=0.7 -f null - 로 구간을 확인하고 0.2초 여유만 남겨 이어 붙여라.\n" +
+      "2) 0~1.2초 훅 자막: 제목 문장 그대로, 흰 글씨 + 검정 외곽선 6px.\n" +
+      "3) 롱폼이면 하단 자막(y=0.82h, 2줄 이내), 세로면 상단 훅 + 하단 y=0.70h 자막.\n" +
+      "4) 세로는 -vf \"crop=ih*9/16:ih,scale=1080:1920\" 로 크롭하고 얼굴이 잘리면 x 좌표를 조정해라.\n" +
+      "5) 오디오 loudnorm I=-16 LUFS, H.264 CRF 20, 30fps.\n" +
+      "6) 마지막에 결과 파일 경로·길이·용량과 사용한 컷 타임코드 목록을 보고해라.\n" +
+      "[규칙] 원본 파일 수정·삭제 금지. 불확실한 스코어·이름은 자막에 넣지 말고 목록으로 보고.";
+  }
+
+  /* ---------- 초기 상태 ---------- */
   function initState() {
     var saved = read(TASK_KEY, null);
     if (saved && saved.length) {
@@ -73,28 +155,44 @@
       state.board = savedBoard;
     } else {
       state.board = (DATA.boardSeeds || []).map(function (b) {
-        return { id: uid(), category: b.category, type: b.type, hook: b.hook, memo: b.memo || "" };
+        return {
+          id: uid(), category: b.category, type: b.type, hook: b.hook,
+          memo: b.memo || "", prompt: b.prompt || defaultPrompt(b.hook, b.type, b.category), source: ""
+        };
       });
       write(BOARD_KEY, state.board);
     }
   }
 
-  /* ---------- header ---------- */
+  function addToBoard(item) {
+    state.board.push({
+      id: uid(),
+      category: item.category,
+      type: item.type,
+      hook: item.hook,
+      memo: item.memo || "",
+      prompt: item.prompt || defaultPrompt(item.hook, item.type, item.category),
+      source: item.source || ""
+    });
+    write(BOARD_KEY, state.board);
+    drawBoard();
+  }
+
+  /* ---------- 헤더 ---------- */
+  function pill(v, label, extra) {
+    return '<div class="pill' + (extra || "") + '"><b>' + esc(v) + "</b><span>" + esc(label) + "</span></div>";
+  }
   function renderHeader() {
     var c = DATA.channel;
     $("#updated").textContent = DATA.meta.updatedLabel;
-    var pills = $("#topStats");
-    pills.innerHTML =
+    $("#topStats").innerHTML =
       pill(fmtNum(c.subscribers), "구독자") +
       pill(fmtNum(c.videoCount), "영상") +
       pill(fmtViews(c.totalViews), "누적 조회") +
-      '<div class="pill accent"><b>' + fmtNum(DATA.instagram.followers) + '</b><span>IG 팔로워</span></div>';
-  }
-  function pill(v, label) {
-    return '<div class="pill"><b>' + esc(v) + '</b><span>' + esc(label) + '</span></div>';
+      '<div class="pill accent"><b>' + fmtNum(DATA.instagram.followers) + "</b><span>IG 팔로워</span></div>";
   }
 
-  /* ---------- tabs ---------- */
+  /* ---------- 탭 ---------- */
   function renderTabs() {
     var nav = $("#tabs");
     nav.innerHTML = "";
@@ -110,17 +208,17 @@
   }
   function switchTab(id) {
     if (!TABS.some(function (t) { return t.id === id; })) id = "today";
-    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
+    $all(".tab").forEach(function (b) {
       b.setAttribute("aria-selected", b.dataset.tab === id ? "true" : "false");
     });
-    Array.prototype.forEach.call(document.querySelectorAll(".view"), function (v) {
+    $all(".view").forEach(function (v) {
       v.classList.toggle("active", v.id === "view-" + id);
     });
     if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  /* ---------- view 1: today ---------- */
+  /* ---------- 1. 오늘의 업무 ---------- */
   function renderToday() {
     var v = $("#view-today");
     v.innerHTML = "";
@@ -154,7 +252,7 @@
     v.appendChild(card);
 
     var hint = el("p", "hint");
-    hint.textContent = "초기 5개 항목은 2026.11.29 기준 실제 채널 상황(6시간 전 업로드, 3주 전 EP1, 1.7만 쇼츠 성과, 12월 대회 접수 마감)에서 뽑았습니다.";
+    hint.textContent = "초기 5개 항목은 2026.11.29 기준 실제 채널 상황(6시간 전 업로드, 3주 전 EP1, 1.7만 쇼츠 성과, 12월 대회 접수 마감, 경쟁사 제작 방식)에서 뽑았습니다.";
     v.appendChild(hint);
 
     drawTasks();
@@ -169,8 +267,7 @@
     if (!ul) return;
     ul.innerHTML = "";
     if (!state.tasks.length) {
-      var li = el("li", "empty", "할 일이 없습니다. 아래에서 추가해 보세요.");
-      ul.appendChild(li);
+      ul.appendChild(el("li", "empty", "할 일이 없습니다. 아래에서 추가해 보세요."));
     }
     state.tasks.forEach(function (t) {
       var li = el("li", "task" + (t.done ? " done" : ""));
@@ -225,7 +322,22 @@
     input.focus();
   }
 
-  /* ---------- view 2: status ---------- */
+  /* ---------- 2. 채널 · 경쟁사 ---------- */
+  function stat(k, v, unit) {
+    return '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) +
+      (unit ? "<small>" + esc(unit) + "</small>" : "") + "</div></div>";
+  }
+  function row(rank, title, meta, views, ratio) {
+    var d = el("div", "vrow");
+    d.innerHTML =
+      '<div class="rank' + (rank <= 3 ? " top" : "") + '">' + rank + "</div>" +
+      '<div class="vrow-main"><div class="vrow-title">' + esc(title) + "</div>" +
+      '<div class="vrow-meta">' + esc(meta) + "</div>" +
+      '<div class="bar"><i style="width:' + Math.max(3, Math.round((ratio || 0) * 100)) + '%"></i></div></div>' +
+      '<div class="vrow-views">' + esc(views) + "<small>조회</small></div>";
+    return d;
+  }
+
   function renderStatus() {
     var v = $("#view-status");
     v.innerHTML = "";
@@ -235,7 +347,6 @@
       "<p>공개 채널에서 직접 확인한 수치입니다. 인스타 게시물별 조회수는 로그인 없이 볼 수 없어 표시하지 않았습니다.</p>";
     v.appendChild(head);
 
-    /* 채널 카드 */
     var c = DATA.channel;
     var ch = el("div", "card");
     ch.innerHTML =
@@ -250,38 +361,32 @@
       "</div>";
     v.appendChild(ch);
 
-    /* 최근 롱폼 + 상위 롱폼 */
     var two = el("div", "grid two wide-left");
     two.appendChild(cardLatest());
     two.appendChild(cardTop());
     v.appendChild(two);
 
-    /* 쇼츠 */
     var two2 = el("div", "grid two");
     two2.appendChild(cardShorts("최근 쇼츠 반응", DATA.shortsLatest, "최신순 상단 8편"));
     two2.appendChild(cardShorts("조회수 상위 쇼츠", DATA.shortsTop, "채널 인기순 기준"));
     v.appendChild(two2);
 
-    /* 인스타 */
     v.appendChild(cardInstagram());
 
-    /* 패턴 */
     var pat = el("div", "card");
     pat.innerHTML = '<div class="card-head"><div><div class="card-title">조회수가 잘 나온 패턴</div>' +
       '<div class="card-sub">위 실제 수치에서 읽은 것 — 다음 기획에 그대로 적용</div></div></div>' +
       '<div id="patternList" style="display:grid;gap:14px"></div>';
     v.appendChild(pat);
-    var pl = $("#patternList");
+    var pl = pat.querySelector("#patternList");
     DATA.patterns.forEach(function (p) {
       var item = el("div", "pattern " + (p.tone || ""));
-      item.innerHTML = '<h4>' + esc(p.title) + "</h4><p>" + esc(p.body) + '</p><div class="ev">근거: ' + esc(p.evidence) + "</div>";
+      item.innerHTML = "<h4>" + esc(p.title) + "</h4><p>" + esc(p.body) +
+        '</p><div class="ev">근거: ' + esc(p.evidence) + "</div>";
       pl.appendChild(item);
     });
-  }
 
-  function stat(k, v, unit) {
-    return '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) +
-      (unit ? "<small>" + esc(unit) + "</small>" : "") + "</div></div>";
+    v.appendChild(cardCompetitors());
   }
 
   function cardLatest() {
@@ -310,21 +415,11 @@
     return card;
   }
 
-  function row(rank, title, meta, views, ratio) {
-    var d = el("div", "vrow");
-    d.innerHTML =
-      '<div class="rank' + (rank <= 3 ? " top" : "") + '">' + rank + "</div>" +
-      '<div class="vrow-main"><div class="vrow-title">' + esc(title) + "</div>" +
-      '<div class="vrow-meta">' + esc(meta) + "</div>" +
-      '<div class="bar"><i style="width:' + Math.max(3, Math.round((ratio || 0) * 100)) + '%"></i></div></div>' +
-      '<div class="vrow-views">' + esc(views) + "<small>조회</small></div>";
-    return d;
-  }
-
   function cardShorts(title, list, sub) {
     var card = el("div", "card");
-    card.innerHTML = '<div class="card-head"><div><div class="card-title">' + esc(title) + "</div>" +
-      '<div class="card-sub">' + esc(sub) + "</div></div><span class="badge blue">Shorts</span></div><div></div>';
+    var headHtml = '<div class="card-head"><div><div class="card-title">' + esc(title) + "</div>" +
+      '<div class="card-sub">' + esc(sub) + '</div></div><span class="badge blue">Shorts</span></div>';
+    card.innerHTML = headHtml + "<div></div>";
     var box = card.lastElementChild;
     var max = Math.max.apply(null, list.map(function (x) { return x.views; }));
     list.forEach(function (x, i) {
@@ -356,21 +451,75 @@
     return card;
   }
 
-  /* ---------- view 3: board ---------- */
-  var CATEGORIES = [
-    { id: "레슨", hint: "레슨 · 교정 · 기술" },
-    { id: "A vs B 연습경기", hint: "연습경기 · 대결" },
-    { id: "대회·모임 스케치", hint: "대회 · 모임 · 현장" }
-  ];
-  var TYPES = ["롱폼", "쇼츠", "릴스"];
+  function cardCompetitors() {
+    var card = el("div", "card");
+    card.innerHTML =
+      '<div class="card-head"><div><div class="card-title">경쟁 채널 비교</div>' +
+      '<div class="card-sub">' + esc(DATA.comparison.headline) + " · 구독자는 채널 페이지 공개값(2026-11-29)</div></div>" +
+      '<span class="badge red">BENCH</span></div><div id="compList"></div>';
+    var list = card.querySelector("#compList");
 
+    DATA.comparison.insights.forEach(function (ins) {
+      var d = el("div", "insight");
+      d.innerHTML = "<h4>" + esc(ins.title) + "</h4><p>" + esc(ins.body) + "</p>";
+      list.appendChild(d);
+    });
+
+    DATA.competitors.forEach(function (cp) {
+      var box = el("div", "comp");
+      var top = cp.topTitles.map(function (t) {
+        return '<div class="vrow sm"><div class="vrow-main"><div class="vrow-title">' + esc(t.title) +
+          '</div><div class="vrow-meta">' + esc(t.note || "") + "</div></div>" +
+          '<div class="vrow-views">' + fmtViews(t.views) + "</div></div>";
+      }).join("");
+      box.innerHTML =
+        '<div class="comp-head"><div><div class="comp-name">' + esc(cp.name) + "</div>" +
+        '<div class="comp-handle">' + esc(cp.handle) + " · 구독자 " + esc(cp.subsLabel) + " · 영상 " + fmtNum(cp.videos) + "</div></div>" +
+        '<a class="badge gray" href="' + cp.url + '" target="_blank" rel="noopener">채널 ↗</a></div>' +
+        '<div class="chips">' + cp.formats.map(function (f) { return '<span class="chip">' + esc(f) + "</span>"; }).join("") + "</div>" +
+        '<div class="comp-block"><b>잘 나간 포맷</b><p>' + esc(cp.says) + "</p></div>" +
+        '<div class="comp-block"><b>민턴루팡과의 차이</b><p>' + esc(cp.difference) + "</p></div>" +
+        '<div class="comp-block take"><b>가져올 것</b><p>' + esc(cp.takeaway) + "</p></div>" +
+        '<div class="comp-top">' + top + "</div>" +
+        '<div class="comp-meta">' + esc(cp.cadence) + " · 누적 조회 " + esc(cp.totalViewsLabel) + "</div>" +
+        '<div class="btn-row"></div>';
+      var btnRow = box.querySelector(".btn-row");
+      var copyBtn = el("button", "btn green sm", "클로드 코드 편집 프롬프트 복사");
+      copyBtn.type = "button";
+      copyBtn.addEventListener("click", function () { copyText(cp.prompt, copyBtn); });
+      var addBtn = el("button", "btn ghost sm", "기획 보드에 추가");
+      addBtn.type = "button";
+      addBtn.addEventListener("click", function () {
+        addToBoard({
+          category: cp.category || "레슨",
+          type: cp.benchType || "롱폼",
+          hook: cp.benchHook || (cp.name + " 포맷 벤치마킹"),
+          memo: cp.takeaway,
+          prompt: cp.prompt,
+          source: cp.name
+        });
+        toast("기획 보드에 추가했습니다.");
+      });
+      btnRow.appendChild(copyBtn);
+      btnRow.appendChild(addBtn);
+      box.appendChild(promptBlock(cp.prompt, "편집 프롬프트 미리보기 (ffmpeg 기준)"));
+      list.appendChild(box);
+    });
+
+    var note = el("p", "hint");
+    note.textContent = "경쟁 채널 수치는 유튜브 공개 페이지에서 확인했고, 유니콕 누적 조회·주간 평균은 공개 통계 페이지(dhesy, 2026-11-29) 값을 표기했습니다. UNITON(@uniton_yoon)은 윤이콕의 영문 채널로 구독자 2.21만·영상 208·조회 370만(channeldb, 2026-11-21 갱신)입니다.";
+    card.appendChild(note);
+    return card;
+  }
+
+  /* ---------- 3. 기획 보드 ---------- */
   function renderBoard() {
     var v = $("#view-board");
     v.innerHTML = "";
     var head = el("div", "view-head");
     head.innerHTML =
       "<h2>콘텐츠 · 업로드 기획 보드</h2>" +
-      "<p>카테고리별로 다음 롱폼·쇼츠·릴스 제목 훅 후보와 촬영 메모를 관리합니다. 추가·삭제 내용은 이 브라우저에 자동 저장됩니다.</p>";
+      "<p>카테고리별로 다음 롱폼·쇼츠·릴스 제목 훅과 촬영 메모를 관리합니다. 각 후보의 '프롬프트 복사'를 누르면 클로드 코드에 그대로 붙여넣을 편집 지시가 복사됩니다.</p>";
     v.appendChild(head);
 
     var wrap = el("div", "board");
@@ -378,7 +527,7 @@
     v.appendChild(wrap);
 
     var foot = el("p", "hint");
-    foot.textContent = "기본 후보는 실제 조회수 상위 영상(황지만 시범경기 7.3천, 준자강 연습경기 8.1천, '역동작' 쇼츠 5만)과 2026년 레슨 콘텐츠 트렌드에서 뽑았습니다.";
+    foot.textContent = "기본 후보는 실제 조회수 상위 영상(황지만 시범경기 7.3천, 준자강 연습경기 8.1천, '역동작' 쇼츠 5만)과 경쟁 채널 상위 포맷(유니콕 시즌 서사 · 풀스윙 금기형 훅 · 콕콕 실명 코치)에서 뽑았습니다.";
     v.appendChild(foot);
   }
 
@@ -404,16 +553,16 @@
       e.preventDefault();
       var hook = form.elements.hook.value.trim();
       if (!hook) { form.elements.hook.focus(); return; }
-      state.board.push({
-        id: uid(),
+      var type = form.elements.type.value;
+      addToBoard({
         category: cat.id,
-        type: form.elements.type.value,
+        type: type,
         hook: hook,
-        memo: form.elements.memo.value.trim()
+        memo: form.elements.memo.value.trim(),
+        prompt: defaultPrompt(hook, type, cat.id)
       });
-      write(BOARD_KEY, state.board);
       form.reset();
-      drawBoard();
+      toast("후보를 추가했습니다. 프롬프트가 함께 생성됐습니다.");
     });
     col.appendChild(form);
     return col;
@@ -427,16 +576,24 @@
       var items = state.board.filter(function (b) { return b.category === cat.id; });
       var count = document.querySelector('[data-count="' + cat.id + '"]');
       if (count) count.textContent = items.length + "개";
-      if (!items.length) {
-        list.appendChild(el("p", "empty", "아직 후보가 없습니다."));
-      }
+      if (!items.length) list.appendChild(el("p", "empty", "아직 후보가 없습니다."));
       items.forEach(function (b) {
         var d = el("div", "plan");
         d.innerHTML =
           '<div class="plan-top"><span class="badge ' + typeClass(b.type) + '">' + esc(b.type) + "</span>" +
+          (b.source ? '<span class="chip sm">' + esc(b.source) + "</span>" : "") +
           '<button class="plan-del" type="button" title="삭제" aria-label="삭제">×</button></div>' +
           '<div class="plan-hook">' + esc(b.hook) + "</div>" +
-          (b.memo ? '<div class="plan-memo">' + esc(b.memo) + "</div>" : "");
+          (b.memo ? '<div class="plan-memo">' + esc(b.memo) + "</div>" : "") +
+          '<div class="btn-row"></div>';
+        var btnRow = d.querySelector(".btn-row");
+        var copyBtn = el("button", "btn ghost sm", "프롬프트 복사");
+        copyBtn.type = "button";
+        copyBtn.addEventListener("click", function () {
+          copyText(b.prompt || defaultPrompt(b.hook, b.type, b.category), copyBtn);
+        });
+        btnRow.appendChild(copyBtn);
+        d.appendChild(promptBlock(b.prompt || defaultPrompt(b.hook, b.type, b.category)));
         d.querySelector(".plan-del").addEventListener("click", function () {
           state.board = state.board.filter(function (x) { return x.id !== b.id; });
           write(BOARD_KEY, state.board);
@@ -453,19 +610,29 @@
     return "";
   }
 
-  /* ---------- view 4: trends ---------- */
+  /* ---------- 4. 트렌드 · 이슈 ---------- */
   function renderTrend() {
     var v = $("#view-trend");
     v.innerHTML = "";
     var head = el("div", "view-head");
     head.innerHTML =
-      "<h2>배드민턴 트렌드 · 대회 소식</h2>" +
-      "<p>동호인 콘텐츠 흐름과 장비 이슈, 그리고 부산·경남 중심 12월 생활체육 대회 일정입니다.</p>";
+      "<h2>트렌드 · 이슈 · 대회</h2>" +
+      "<p>동호인 이슈에서 뽑은 후킹 제목과 편집 프롬프트, 장비·콘텐츠 트렌드, 부산·경남 중심 12월 대회 일정입니다.</p>";
     v.appendChild(head);
+
+    var ic = el("div", "card");
+    ic.innerHTML =
+      '<div class="card-head"><div><div class="card-title">이슈 → 후킹 제목 자동 추출</div>' +
+      '<div class="card-sub">각 이슈마다 롱폼용·쇼츠/릴스용 제목과 클로드 코드 편집 프롬프트가 함께 생성되어 있습니다.</div></div>' +
+      '<span class="badge lime">' + DATA.issues.length + "건</span></div><div id='issueList'></div>";
+    v.appendChild(ic);
+    var il = ic.querySelector("#issueList");
+    DATA.issues.forEach(function (iss) { il.appendChild(issueCard(iss)); });
 
     var card = el("div", "card");
     card.innerHTML = '<div class="card-head"><div><div class="card-title">트렌드 · 레퍼런스</div>' +
-      '<div class="card-sub">출처와 날짜를 함께 확인하세요</div></div><span class="badge">6건</span></div><div id="trendList"></div>';
+      '<div class="card-sub">출처와 날짜를 함께 확인하세요</div></div><span class="badge">' + DATA.trends.length + "건</span></div>" +
+      '<div id="trendList"></div>';
     v.appendChild(card);
     var tl = card.querySelector("#trendList");
     DATA.trends.forEach(function (t) {
@@ -507,9 +674,46 @@
     v.appendChild(note);
   }
 
-  /* ---------- boot ---------- */
+  function issueCard(iss) {
+    var d = el("div", "issue");
+    d.innerHTML =
+      '<div class="issue-top"><span class="badge">' + esc(iss.tag) + "</span>" +
+      '<span class="chip sm">' + esc(iss.category) + "</span></div>" +
+      '<p class="issue-body">' + esc(iss.issue) + "</p>" +
+      '<div class="hook-row"><span class="hook-label">롱폼</span><div class="hook-text">' + esc(iss.longformHook) + "</div></div>" +
+      '<div class="hook-row"><span class="hook-label">쇼츠·릴스</span><div class="hook-text">' + esc(iss.shortsHook) + "</div></div>" +
+      '<div class="btn-row"></div>' +
+      '<div class="src">출처: <a href="' + iss.url + '" target="_blank" rel="noopener">' + esc(iss.source) + "</a></div>";
+    var btnRow = d.querySelector(".btn-row");
+
+    var addBtn = el("button", "btn green sm", "기획 보드에 추가");
+    addBtn.type = "button";
+    addBtn.addEventListener("click", function () {
+      addToBoard({
+        category: iss.category, type: "롱폼", hook: iss.longformHook,
+        memo: iss.issue, prompt: iss.prompt, source: iss.tag
+      });
+      addToBoard({
+        category: iss.category, type: "쇼츠", hook: iss.shortsHook,
+        memo: "쇼츠·릴스용 후킹 제목 (같은 소재, 22~28초)", prompt: iss.prompt, source: iss.tag
+      });
+      toast("롱폼·쇼츠 2개를 기획 보드에 추가했습니다.");
+    });
+
+    var copyBtn = el("button", "btn ghost sm", "프롬프트 복사");
+    copyBtn.type = "button";
+    copyBtn.addEventListener("click", function () { copyText(iss.prompt, copyBtn); });
+
+    btnRow.appendChild(addBtn);
+    btnRow.appendChild(copyBtn);
+    d.appendChild(promptBlock(iss.prompt, "클로드 코드 편집 프롬프트 미리보기"));
+    return d;
+  }
+
+  /* ---------- 시작 ---------- */
   function boot(data) {
     DATA = data;
+    initState();
     renderHeader();
     renderTabs();
     renderToday();
