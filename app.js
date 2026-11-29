@@ -938,6 +938,7 @@
         '<div class="road-top"><span class="road-name">' + esc(t.name) + '</span><span class="road-status">' + esc(t.status || "") + "</span></div>" +
         '<div class="road-rate">' + esc(t.rateLabel) + "</div>" +
         '<div class="road-cond">' + esc(t.requirements) + "</div>" +
+        (t.attribution ? '<div class="road-attr">' + esc(t.attribution) + "</div>" : "") +
         "</div>";
     }).join("");
     var gate = rm.subscriberGate || {};

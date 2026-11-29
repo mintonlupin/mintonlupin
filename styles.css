@@ -524,6 +524,7 @@ main { min-width: 0; }
 .road-step.next .road-rate { color: var(--blue); }
 .road-step.locked .road-rate { color: #7d8b84; }
 .road-cond { font-size: 11px; color: var(--ink-soft); margin-top: 2px; word-break: keep-all; }
+.road-attr { font-size: 10.5px; color: var(--muted); margin-top: 5px; line-height: 1.45; word-break: keep-all; }
 .road-arrow { text-align: center; font-size: 14px; color: #b7c3bc; }
 
 .gate { margin-top: 14px; background: #f8faf8; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
