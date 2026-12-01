@@ -1004,7 +1004,7 @@
   function daysLeft(dateStr) {
     var end = new Date(String(dateStr) + "T23:59:59+09:00");
     if (isNaN(end.getTime())) return null;
-    return Math.ceil((end.getTime() - Date.now()) / 86400000);
+    return Math.floor((end.getTime() - Date.now()) / 86400000);
   }
 
   function bonusCard() {
