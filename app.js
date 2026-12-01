@@ -725,6 +725,9 @@
   function previousSnapshot() { var s = snapshotsSorted(); return s.length > 1 ? s[s.length - 2] : null; }
   function typeBadge(t) { return '<span class="badge ' + (t === "쇼츠" ? "blue" : "") + '">' + esc(t) + "</span>"; }
   function fmtWon(v) { return fmtNum(Math.round(v)) + "원"; }
+  function fmtUsd(v) {
+    return "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
 
   /* S = 같은 포맷 최고의 70% 이상 · A = 포맷 평균 이상 · B = 평균 미만 */
   function gradeOf(views, list) {
@@ -908,9 +911,13 @@
     var head = el("div", "view-head");
     head.innerHTML =
       "<h2>숏폼 쇼핑 · 수익 구조</h2>" +
-      "<p>쇼츠에 붙일 쿠팡 파트너스 상품과, 내 계정에서 실제로 적용되는 요율(파트너스 3% → 인플루언서 5% → 유튜브 쇼핑 태그 6.7%)을 함께 봅니다.</p>";
+      "<p>쇼츠에 붙일 상품과, 유튜브 쇼핑 제휴 승인(2026-12-01) 뒤에 실제로 적용되는 요율을 함께 봅니다. 제품 태그는 쿠팡 9%·G마켓 9%·롯데홈쇼핑/CJ온스타일 10%·현대홈쇼핑 15%로, 쿠팡 파트너스 3%의 3배 안팎입니다.</p>";
     v.appendChild(head);
     v.appendChild(roadmapCard());
+    var rc = rateCard();
+    if (rc) v.appendChild(rc);
+    var bc = bonusCard();
+    if (bc) v.appendChild(bc);
     v.appendChild(simulatorCard());
 
     var pros = DATA.shoppingRecommendations || [];
@@ -918,14 +925,14 @@
     pc.innerHTML =
       '<div class="card-head"><div><div class="card-title">숏폼 고전환 추천 상품 ' + pros.length + "종</div>" +
       '<div class="card-sub">1~3만 원대 소모품·보호대 · 가격은 2026-11-29 확인, 판매처에 따라 달라짐</div></div>' +
-      '<span class="badge lime">쿠팡 파트너스</span></div><div id="shopList"></div>';
+      '<span class="badge lime">쿠팡 9% 기준</span></div><div id="shopList"></div>';
     v.appendChild(pc);
     var box = pc.querySelector("#shopList");
     pros.forEach(function (p) { box.appendChild(shopItem(p)); });
 
     v.appendChild(guideCard());
     var note = el("p", "hint");
-    note.textContent = "쿠팡 검색 링크는 상품을 찾는 용도이고, 수수료가 붙는 링크는 파트너스에서 발급한 내 링크(zzirabbing)입니다. 쇼츠는 제품 태그·고정댓글·프로필 링크를 함께 쓰는 방식이 가장 안전합니다.";
+    note.textContent = "쿠팡 검색 링크는 상품을 찾는 용도입니다. 수수료가 붙는 건 ① 유튜브 스튜디오에서 붙이는 제품 태그(제휴처 9~15%) ② 파트너스에서 발급한 내 링크(zzirabbing, 3%)입니다. 쇼츠는 제품 태그·고정댓글·프로필 링크를 함께 쓰는 방식이 가장 안전합니다.";
     v.appendChild(note);
   }
 
@@ -941,17 +948,87 @@
         (t.attribution ? '<div class="road-attr">' + esc(t.attribution) + "</div>" : "") +
         "</div>";
     }).join("");
-    var gate = rm.subscriberGate || {};
-    var pct = gate.required ? Math.min(100, Math.round(toNum(gate.current) / toNum(gate.required) * 100)) : 0;
     var card = el("div", "card");
     card.innerHTML =
       '<div class="card-head"><div><div class="card-title">수익 구조 3단계</div>' +
       '<div class="card-sub">' + esc(rm.headline || "") + "</div></div>" +
       '<span class="badge gray">' + esc((rm.account || {}).id || "") + " · " + esc((rm.account || {}).status || "") + "</span></div>" +
       '<div class="road">' + road + "</div>" +
-      '<div class="gate"><div class="gate-head"><b>구독자 1만 명 게이트</b><span>' + fmtNum(gate.current) + " / " + fmtNum(gate.required) + " · " + esc(gate.label || "") + "</span></div>" +
-      '<div class="progress"><i style="width:' + pct + '%"></i></div></div>' +
+      approvalBlock(rm) +
       '<ul class="rule-list">' + (rm.rules || []).map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>";
+    return card;
+  }
+
+  /* 제휴 승인 상태 · 구독자 게이트(남아 있으면) */
+  function approvalBlock(rm) {
+    var ap = rm.approval || {};
+    if (ap.status) {
+      var snap = rm.statusSnapshot || {};
+      var line = snap.period
+        ? '<div class="gate-line">' + esc(snap.period) + " 제품 클릭 " + fmtNum(snap.productClicks) + "회 · 예상 수익 " + fmtUsd(snap.estimatedRevenueUsd) +
+          " · 주문 " + (snap.orders == null ? "—" : fmtNum(snap.orders)) + " · 자동 태그 영상 " + (snap.autoTaggedVideos ? fmtNum(snap.autoTaggedVideos) + "편" : "없음") +
+          " (" + esc(snap.asOf || "") + " 기준)</div>"
+        : "";
+      return '<div class="gate"><div class="gate-head"><b>' + esc(ap.program || "유튜브 쇼핑 제휴") + " · " + esc(ap.status) + "</b>" +
+        "<span>" + esc(ap.approvedOn || "") + " 승인 · 구독자 조건 없음</span></div>" +
+        (ap.note ? '<div class="gate-line">' + esc(ap.note) + "</div>" : "") + line + "</div>";
+    }
+    var gate = rm.subscriberGate || {};
+    if (!gate.required) return "";
+    var pct = Math.min(100, Math.round(toNum(gate.current) / toNum(gate.required) * 100));
+    return '<div class="gate"><div class="gate-head"><b>구독자 1만 명 게이트</b><span>' + fmtNum(gate.current) + " / " + fmtNum(gate.required) + " · " + esc(gate.label || "") + "</span></div>" +
+      '<div class="progress"><i style="width:' + pct + '%"></i></div></div>';
+  }
+
+  /* 제휴처별 수수료율 */
+  function rateCard() {
+    var rm = DATA.revenueModel || {};
+    var rows = (rm.storeRates || []).slice().sort(function (a, b) { return toNum(b.rate) - toNum(a.rate); });
+    if (!rows.length) return null;
+    var list = rows.map(function (r) {
+      return '<div class="rate-row' + (toNum(r.rate) >= 0.1 ? " hi" : "") + '">' +
+        '<div class="rate-main"><b>' + esc(r.store) + '</b><span>' + esc(r.items || "") + "</span></div>" +
+        '<div class="rate-num">' + esc(r.rateLabel) + "</div></div>";
+    }).join("");
+    var card = el("div", "card");
+    card.innerHTML =
+      '<div class="card-head"><div><div class="card-title">제휴처별 수수료율 (배드민턴 용품)</div>' +
+      '<div class="card-sub">2026-12-01 유튜브 스튜디오 ‘제품 태그하기’ 조회 · 상품·카테고리마다 다름</div></div>' +
+      '<span class="badge lime">최대 ' + esc(rows[0].rateLabel) + "</span></div>" +
+      '<div class="rate-list">' + list + "</div>" +
+      (rm.storeRateNote ? '<p class="hint">' + esc(rm.storeRateNote) + "</p>" : "");
+    return card;
+  }
+
+  /* 제휴 실적 보너스 프로모션 */
+  function daysLeft(dateStr) {
+    var end = new Date(String(dateStr) + "T23:59:59+09:00");
+    if (isNaN(end.getTime())) return null;
+    return Math.ceil((end.getTime() - Date.now()) / 86400000);
+  }
+
+  function bonusCard() {
+    var rm = DATA.revenueModel || {};
+    var p = rm.promotion;
+    if (!p) return null;
+    var ms = (p.milestones || []).map(function (m) {
+      return '<div class="ms"><b>' + esc(m.label) + "</b><small>순매출</small></div>";
+    }).join("");
+    var last = (p.milestones || []).slice(-1)[0] || {};
+    var prog = p.progress || {};
+    var pct = last.netSalesUsd ? Math.min(100, Math.round(toNum(prog.netSalesUsd) / toNum(last.netSalesUsd) * 100)) : 0;
+    var left = daysLeft(p.end);
+    var badge = left == null ? "기간 한정" : (left >= 0 ? "D-" + left : "종료");
+    var card = el("div", "card");
+    card.innerHTML =
+      '<div class="card-head"><div><div class="card-title">' + esc(p.name || "제휴 실적 보너스") + "</div>" +
+      '<div class="card-sub">' + esc(p.start) + " ~ " + esc(p.end) + " · 구간을 넘길 때마다 보너스, 최대 " + fmtUsd(p.maxBonusUsd) + " 추가</div></div>" +
+      '<span class="badge ' + (left != null && left <= 7 ? "red" : "amber") + '">' + esc(badge) + "</span></div>" +
+      '<div class="ms-row">' + ms + "</div>" +
+      '<div class="gate"><div class="gate-head"><b>진행 상황</b><span>순매출 ' + fmtUsd(prog.netSalesUsd) + " · 보너스 " + fmtUsd(prog.bonusUsd) +
+      (prog.asOf ? " · " + esc(prog.asOf) + " 기준" : "") + "</span></div>" +
+      '<div class="progress"><i style="width:' + pct + '%"></i></div></div>' +
+      '<ul class="rule-list">' + (p.conditions || []).map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>";
     return card;
   }
 
@@ -968,7 +1045,7 @@
     var card = el("div", "card");
     card.innerHTML =
       '<div class="card-head"><div><div class="card-title">예상 수익 시뮬레이터</div>' +
-      '<div class="card-sub">값을 바꾸면 단계별 월 예상 수수료가 바로 계산됩니다</div></div><span class="badge blue">SIM</span></div>' +
+      '<div class="card-sub">값을 바꾸면 제휴처별 월 예상 수수료가 바로 계산됩니다</div></div><span class="badge blue">SIM</span></div>' +
       '<div class="sim-inputs">' +
       simInput("simViews", "월 쇼츠 조회수", d.monthlyViews, "회") +
       simInput("simCtr", "링크 클릭률", d.clickRatePct, "%") +
@@ -989,17 +1066,35 @@
     var orders = clicks * conv / 100;
     var gmv = orders * aov;
     var tiers = (DATA.revenueModel && DATA.revenueModel.tiers) || [];
-    var rows = tiers.map(function (t) {
-      return '<div class="sim-row ' + (t.tone || "") + '">' +
-        '<div class="sim-name"><b>' + esc(t.short || t.name) + "</b><small>" + esc(t.status || "") + "</small></div>" +
-        '<div class="sim-rate">' + esc(t.rateLabel) + "</div>" +
-        '<div class="sim-rev">' + fmtWon(gmv * toNum(t.rate)) + "</div></div>";
-    }).join("");
+    var stores = ((DATA.revenueModel && DATA.revenueModel.storeRates) || []).slice().sort(function (a, b) {
+      return toNum(b.rate) - toNum(a.rate);
+    });
+    var rows = "";
+    if (stores.length) {
+      rows += '<div class="sim-sep">유튜브 쇼핑 제품 태그 — 제휴처별</div><div class="sim-thead"><span>제휴처</span><span>수수료</span><span>월 예상</span></div>' +
+        stores.map(function (s) {
+          return simRow(s.store, s.items, s.rateLabel, gmv * toNum(s.rate), toNum(s.rate) >= 0.1 ? "active" : "");
+        }).join("");
+    }
+    var links = tiers.filter(function (t) { return !(stores.length && t.id === "youtube-shopping"); });
+    if (links.length) {
+      rows += '<div class="sim-sep">같은 조건에서 링크로 걸면</div>' +
+        links.map(function (t) {
+          return simRow(t.short || t.name, t.status || "", t.rateLabel, gmv * toNum(t.rate), t.tone === "active" ? "active" : "next");
+        }).join("");
+    }
     out.innerHTML =
       '<div class="sim-flow">클릭 <b>' + fmtNum(Math.round(clicks)) + "</b>회 → 구매 <b>" + fmtNum(Math.round(orders * 10) / 10) +
       "</b>건 → 결제액 <b>" + fmtWon(gmv) + "</b></div>" +
       '<div class="sim-table">' + rows + "</div>" +
-      '<p class="hint">예상치입니다. 실제 수수료는 취소·반품과 실제 결제 금액에 따라 달라지고, 요율은 링크 생성 화면의 값이 기준입니다.</p>';
+      '<p class="hint">예상치입니다. 실제 수수료는 취소·반품과 실제 결제 금액에 따라 달라지고, 태그·링크 화면의 실제 요율이 기준입니다. 보너스 프로모션은 따로 계산됩니다.</p>';
+  }
+
+  function simRow(name, small, rateLabel, rev, tone) {
+    return '<div class="sim-row' + (tone ? " " + tone : "") + '">' +
+      '<div class="sim-name"><b>' + esc(name) + "</b>" + (small ? "<small>" + esc(small) + "</small>" : "") + "</div>" +
+      '<div class="sim-rate">' + esc(rateLabel) + "</div>" +
+      '<div class="sim-rev">' + fmtWon(rev) + "</div></div>";
   }
 
   function copyBtn(label, text, msg) {
@@ -1019,7 +1114,8 @@
       '<span class="shop-rank">' + esc(String(p.rank)) + "</span>" +
       '<div class="shop-main"><div class="shop-name">' + esc(p.brand ? p.brand + " " : "") + esc(p.name) + "</div>" +
       '<div class="shop-meta"><span class="chip sm">' + esc(p.category) + "</span>" +
-      (p.model ? '<span class="chip sm">' + esc(p.model) + "</span>" : "") + "</div></div>" +
+      (p.model ? '<span class="chip sm">' + esc(p.model) + "</span>" : "") +
+      (p.affiliate ? '<span class="chip sm">' + esc(p.affiliate.store + " " + p.affiliate.rate + " · " + p.affiliate.estimate + "/건") + "</span>" : "") + "</div></div>" +
       '<div class="shop-price"><b>' + esc(p.priceRange) + "</b><small>" + esc(p.priceNote) + "</small></div>" +
       "</div>" +
       '<div class="shop-point"><b>전환 포인트</b><p>' + esc(p.conversionPoint) + "</p></div>" +
