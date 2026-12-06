@@ -3,6 +3,7 @@
   "use strict";
 
   var TASK_KEY = "ml.tasks.v1";
+  var TASK_DAY_KEY = "ml.tasks.day.v1";
   var BOARD_KEY = "ml.board.v2";
   var TABS = [
     { id: "today", icon: "✅", label: "오늘의 업무" },
@@ -144,15 +145,23 @@
   }
 
   /* ---------- 초기 상태 ---------- */
+  function dataDay() {
+    return String((DATA && DATA.meta && DATA.meta.updatedAt) || "").slice(0, 10);
+  }
   function initState() {
     var saved = read(TASK_KEY, null);
-    if (saved && saved.length) {
+    var savedDay = read(TASK_DAY_KEY, "");
+    var day = dataDay();
+    if (saved && saved.length && savedDay && savedDay === day) {
       state.tasks = saved;
     } else {
+      /* 날짜가 바뀌면 data.json 의 새 할 일 목록으로 교체. 사용자가 직접 추가한 항목은 유지 */
+      var manual = (saved && savedDay) ? saved.filter(function (t) { return t.tag === "직접 추가"; }) : [];
       state.tasks = (DATA.opsTasks || []).map(function (t) {
         return { id: uid(), text: t.text, tag: t.tag || "", done: false };
-      });
+      }).concat(manual);
       write(TASK_KEY, state.tasks);
+      write(TASK_DAY_KEY, day);
     }
     var savedBoard = read(BOARD_KEY, null);
     if (savedBoard && savedBoard.length) {
