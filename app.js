@@ -265,7 +265,7 @@
     v.appendChild(card);
 
     var hint = el("p", "hint");
-    hint.textContent = "초기 5개 항목은 2026.11.29 기준 실제 채널 상황(6시간 전 업로드, 3주 전 EP1, 1.7만 쇼츠 성과, 12월 대회 접수 마감, 경쟁사 제작 방식)에서 뽑았습니다.";
+    hint.textContent = "이 목록은 data.json의 오늘자 opsTasks에서 매일 아침 갱신됩니다(날짜가 바뀌면 새 목록으로 교체, 직접 추가한 항목은 유지).";
     v.appendChild(hint);
 
     drawTasks();
