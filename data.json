@@ -1,7 +1,7 @@
 {
  "meta": {
-  "updatedAt": "2026-12-15T09:00:00+09:00",
-  "updatedLabel": "2026.12.15 (화) 09:00 기준",
+  "updatedAt": "2026-12-15T08:45:00+09:00",
+  "updatedLabel": "2026.12.15 (화) 08:45 기준",
   "collectedBy": "유튜브 공개 채널 정보(구독자 2.27천명·동영상 403개·누적 조회수 2,282,815회) + 채널 소유자 스튜디오 대시보드(현재 구독자 2,276명)·콘텐츠 목록 롱폼 정확 조회수·개별 영상 페이지 정확 조회수 + 스튜디오 수익 창출 Shopping 실적 + 로그인된 인스타 프로필 + 경쟁 5채널 공개 페이지·동영상 목록 + BK플레이 대회일정·요넥스 공식몰·에누리 가격 + 연합뉴스·스포츠조선·뉴시스·스포츠동아·서울신문",
   "updateContract": "매일 아침 08:00 예약 작업이 갱신: meta.updatedAt/updatedLabel, channel, longformLatest, longformTop, shortsLatest, shortsTop, instagram, competitors[].subs/videos/latest, issues(신규 이슈 추가·기존 유지), tournaments(D-day는 화면에서 계산), shoppingRecommendations(가격·재고 변동 시 priceNote 갱신), revenueModel(요율·자격 조건 변동 시 갱신). 영상 수치 누적: metrics-history.json의 snapshots 배열 끝에 그날(KST) 스냅샷 1개를 추가한다 — channel(subscribers/videoCount/totalViews)과 videos(title·type·views, 롱폼은 duration·published 포함). 같은 date가 있으면 덮어쓰고, 영상은 title 문자열로 매칭하며 새 영상은 추가한다. 전일 대비 증감(Δ)과 성과 등급은 대시보드가 직전 스냅샷에서 계산하므로 따로 저장하지 않는다. boardSeeds는 최초 1회만 주입되고 이후 사용자 브라우저 저장본을 덮지 않는다.",
   "notes": [
