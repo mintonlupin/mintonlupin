@@ -98,11 +98,17 @@
   }
 
   function copyText(text, btn, note) {
+    var labelNode = btn.querySelector('span:last-child');
+    var original = labelNode ? labelNode.textContent : btn.textContent;
     function done() {
-      var old = btn.getAttribute('data-label') || btn.textContent;
-      btn.textContent = note || '복사됨 ✓';
-      btn.classList.add('ok');
-      setTimeout(function () { btn.textContent = old; btn.classList.remove('ok'); }, 1400);
+      if (labelNode) labelNode.textContent = note || '복사 완료';
+      else btn.textContent = note || '복사 완료';
+      btn.classList.add('ok', 'copied');
+      setTimeout(function () {
+        if (labelNode) labelNode.textContent = original;
+        else btn.textContent = original;
+        btn.classList.remove('ok', 'copied');
+      }, 1400);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
@@ -110,6 +116,7 @@
       fallback(text, done);
     }
   }
+
   function fallback(text, done) {
     var ta = document.createElement('textarea');
     ta.value = text;
@@ -122,46 +129,59 @@
   }
 
   function actionBar(it) {
+    var wrap = el('div', 'make');
+    wrap.appendChild(el('div', 'make-label', '콘텐츠 만들기'));
     var bar = el('div', 'actions');
 
-    var cmd = el('button', 'act cmd', '⌨ 명령어만 복사');
-    cmd.type = 'button';
-    cmd.title = 'git pull + claude "/make-news ' + it.id + '"';
-    cmd.addEventListener('click', function () {
-      copyText(cmdFor(it), cmd, '복사됨 ✓ 터미널에 붙여넣기');
-    });
-    bar.appendChild(cmd);
-
-    var both = el('button', 'act primary', '⚡ 숏폼+캐러셀 프롬프트 복사');
+    var both = el('button', 'btn btn-primary');
     both.type = 'button';
-    both.title = '클로드 코드에 붙여넣으면 두 콘텐츠를 한 번에 만듭니다';
+    both.appendChild(el('span', 'btn-ico', '⚡'));
+    both.appendChild(el('span', null, '숏폼 + 캐러셀'));
+    both.title = '작업 지시서를 복사합니다 — 클로드 코드에 붙여넣으세요';
     both.addEventListener('click', function () {
-      copyText(buildPrompt(it, { shorts: true, carousel: true }), both, '복사됨 ✓ 붙여넣기');
+      copyText(buildPrompt(it, { shorts: true, carousel: true }), both, '복사 완료');
     });
     bar.appendChild(both);
 
-    var s = el('button', 'act', '🎬 숏폼만');
-    s.type = 'button';
-    s.addEventListener('click', function () {
-      copyText(buildPrompt(it, { shorts: true, carousel: false }), s, '복사됨 ✓');
+    var s1 = el('button', 'btn btn-ghost');
+    s1.type = 'button';
+    s1.appendChild(el('span', 'btn-ico', '🎬'));
+    s1.appendChild(el('span', null, '숏폼만'));
+    s1.addEventListener('click', function () {
+      copyText(buildPrompt(it, { shorts: true, carousel: false }), s1, '복사 완료');
     });
-    bar.appendChild(s);
+    bar.appendChild(s1);
 
-    var c = el('button', 'act', '🖼 캐러셀만');
-    c.type = 'button';
-    c.addEventListener('click', function () {
-      copyText(buildPrompt(it, { shorts: false, carousel: true }), c, '복사됨 ✓');
+    var c1 = el('button', 'btn btn-ghost');
+    c1.type = 'button';
+    c1.appendChild(el('span', 'btn-ico', '🖼'));
+    c1.appendChild(el('span', null, '캐러셀만'));
+    c1.addEventListener('click', function () {
+      copyText(buildPrompt(it, { shorts: false, carousel: true }), c1, '복사 완료');
     });
-    bar.appendChild(c);
+    bar.appendChild(c1);
 
-    var a = el('a', 'act link', '↗ 이슈로 자동 실행');
+    var cmd = el('button', 'btn btn-ghost');
+    cmd.type = 'button';
+    cmd.appendChild(el('span', 'btn-ico', '⌨'));
+    cmd.appendChild(el('span', null, '명령어'));
+    cmd.title = cmdFor(it);
+    cmd.addEventListener('click', function () {
+      copyText(cmdFor(it), cmd, '복사 완료');
+    });
+    bar.appendChild(cmd);
+
+    var a = el('a', 'btn btn-link');
     a.href = issueUrl(it, { shorts: true, carousel: true });
     a.target = '_blank';
     a.rel = 'noopener';
-    a.title = 'GitHub 이슈를 열어 클로드 코드가 바로 작업하게 합니다 (제출 한 번 필요)';
+    a.appendChild(el('span', 'btn-ico', '↗'));
+    a.appendChild(el('span', null, '이슈로 실행'));
+    a.title = 'GitHub 이슈를 열고 제출하면 클로드 코드가 대신 실행합니다';
     bar.appendChild(a);
 
-    return bar;
+    wrap.appendChild(bar);
+    return wrap;
   }
 
   var state = { cat: '전체', data: null };
@@ -222,15 +242,18 @@
     var h = it.hooks || {};
     [['롱폼', h.longform], ['쇼츠', h.shorts]].forEach(function (pair) {
       if (!pair[1]) return;
-      var b = el('button', 'hook');
+      var row = el('div', 'hook-row');
+      row.appendChild(el('b', null, pair[0]));
+      row.appendChild(el('span', 'hook-txt', pair[1]));
+      var b = el('button', 'mini');
       b.type = 'button';
-      b.appendChild(el('b', null, pair[0]));
-      b.appendChild(el('span', null, pair[1]));
-      b.title = '클릭하면 복사됩니다';
+      b.textContent = '복사';
+      b.title = '제목 복사';
       b.addEventListener('click', function () {
-        copyText(pair[1], b, '복사됨 ✓');
+        copyText(pair[1], b, '✓');
       });
-      container.appendChild(b);
+      row.appendChild(b);
+      container.appendChild(row);
     });
   }
 
@@ -314,7 +337,7 @@
     });
   }
 
-  fetch('data.json?v=20261216a')
+  fetch('data.json?v=20261216b')
     .then(function (r) { return r.json(); })
     .then(render)
     .catch(function () {
