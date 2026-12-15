@@ -1,5 +1,7 @@
 (function () {
   var DAY = 86400000;
+  var REPO = 'mintonlupin/mintonlupin';
+  var SITE = 'https://mintonlupin.github.io/mintonlupin/news/';
   var today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -25,6 +27,141 @@
     if (cls) n.className = cls;
     if (text != null) n.textContent = text;
     return n;
+  }
+
+  var SPEC_SHORTS = [
+    'A) 숏폼 (모션그래픽 · 9:16 · 30초)',
+    '- 출력: output/<YYYY-MM-DD>-<id>/shorts/script.md, render.py, 결과 mp4',
+    '- render.py: Pillow 로 카드 이미지 생성 → ffmpeg 로 1080x1920 30fps mp4 합성',
+    '- 구성: 0~3초 훅(후킹 제목 그대로) / 3~24초 핵심 3장면 / 25~30초 마무리 카드(출처 표기)',
+    '- 자막 8자 이내, Pretendard 굵은 글씨, 레드 또는 불꽃 테두리, 배경은 채널 그린(#0b7d55) 계열',
+    '- 원본 클립이 있으면 올린 순서 그대로 사용'
+  ].join('\n');
+
+  var SPEC_CAROUSEL = [
+    'B) 캐러셀 (1080×1350 · 6장)',
+    '- 출력: output/<YYYY-MM-DD>-<id>/carousel/cards.html, card-1..6.png, captions.md',
+    '- 카드: 1 표지(후킹 제목) / 2~5 본문(사실·수치·맥락) / 6 마무리(요약 + 출처 + 저장 유도)',
+    '- 각 카드 본문 60자 이내, 숫자는 크게. 브랜드 그린 + 레드 포인트',
+    '- captions.md: 인스타 캡션 + 해시태그 3세트'
+  ].join('\n');
+
+  function cmdFor(it) {
+    return [
+      'cd mintonlupin',
+      'git pull',
+      'claude "/make-news ' + it.id + '"'
+    ].join('\n');
+  }
+
+  function buildPrompt(it, kinds) {
+    var lines = [];
+    lines.push('[실행 명령]');
+    lines.push(cmdFor(it));
+    lines.push('');
+    lines.push('[작업] 민턴루팡 배드민턴 소식 콘텐츠 생성');
+    lines.push('');
+    lines.push('저장소: https://github.com/' + REPO);
+    lines.push('소식 페이지: ' + SITE);
+    lines.push('작업 지시서: .claude/commands/make-news.md (반드시 먼저 읽을 것)');
+    lines.push('데이터: news/data.json 의 items 중 id="' + it.id + '"');
+    lines.push('');
+    lines.push('[소식]');
+    lines.push('- 제목: ' + (it.title || ''));
+    lines.push('- 분류: ' + (it.category || '') + ' / 날짜: ' + (it.date || ''));
+    lines.push('- 요약: ' + (it.summary || ''));
+    if (it.why) lines.push('- 콘텐츠 각도: ' + it.why);
+    if (it.hooks && it.hooks.longform) lines.push('- 롱폼 훅: ' + it.hooks.longform);
+    if (it.hooks && it.hooks.shorts) lines.push('- 숏폼 훅: ' + it.hooks.shorts);
+    lines.push('- 출처: ' + (it.source || '') + (it.url ? ' / ' + it.url : ''));
+    lines.push('');
+    lines.push('[만들 것]');
+    if (kinds.shorts) lines.push(SPEC_SHORTS);
+    if (kinds.carousel) lines.push(SPEC_CAROUSEL);
+    lines.push('');
+    lines.push('[규칙]');
+    lines.push('- 데이터에 없는 사실을 새로 만들지 말 것. 확인 못 한 수치는 "확인 필요"로 표기.');
+    lines.push('- 3×15점제는 국제대회 규정으로만 표기하고 국내 동호인 대회 규정과 섞지 말 것.');
+    lines.push('- 안세영·선수 관련 표현은 사실만. 비하·조롱·추측 금지.');
+    lines.push('- 완료 후 output/ 경로 두 개와 한 줄 요약을 보고.');
+    return lines.join('\n');
+  }
+
+  function issueUrl(it, kinds) {
+    var kindsTxt = [kinds.shorts ? '숏폼' : null, kinds.carousel ? '캐러셀' : null].filter(Boolean).join('+');
+    var title = '[콘텐츠] ' + (it.title || it.id) + ' — ' + kindsTxt;
+    var body = buildPrompt(it, kinds) + '\n\nmake-news ' + it.id;
+    return 'https://github.com/' + REPO + '/issues/new'
+      + '?title=' + encodeURIComponent(title)
+      + '&body=' + encodeURIComponent(body)
+      + '&labels=' + encodeURIComponent('claude-code');
+  }
+
+  function copyText(text, btn, note) {
+    function done() {
+      var old = btn.getAttribute('data-label') || btn.textContent;
+      btn.textContent = note || '복사됨 ✓';
+      btn.classList.add('ok');
+      setTimeout(function () { btn.textContent = old; btn.classList.remove('ok'); }, 1400);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+    } else {
+      fallback(text, done);
+    }
+  }
+  function fallback(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('복사에 실패했습니다.'); }
+    document.body.removeChild(ta);
+  }
+
+  function actionBar(it) {
+    var bar = el('div', 'actions');
+
+    var cmd = el('button', 'act cmd', '⌨ 명령어만 복사');
+    cmd.type = 'button';
+    cmd.title = 'git pull + claude "/make-news ' + it.id + '"';
+    cmd.addEventListener('click', function () {
+      copyText(cmdFor(it), cmd, '복사됨 ✓ 터미널에 붙여넣기');
+    });
+    bar.appendChild(cmd);
+
+    var both = el('button', 'act primary', '⚡ 숏폼+캐러셀 프롬프트 복사');
+    both.type = 'button';
+    both.title = '클로드 코드에 붙여넣으면 두 콘텐츠를 한 번에 만듭니다';
+    both.addEventListener('click', function () {
+      copyText(buildPrompt(it, { shorts: true, carousel: true }), both, '복사됨 ✓ 붙여넣기');
+    });
+    bar.appendChild(both);
+
+    var s = el('button', 'act', '🎬 숏폼만');
+    s.type = 'button';
+    s.addEventListener('click', function () {
+      copyText(buildPrompt(it, { shorts: true, carousel: false }), s, '복사됨 ✓');
+    });
+    bar.appendChild(s);
+
+    var c = el('button', 'act', '🖼 캐러셀만');
+    c.type = 'button';
+    c.addEventListener('click', function () {
+      copyText(buildPrompt(it, { shorts: false, carousel: true }), c, '복사됨 ✓');
+    });
+    bar.appendChild(c);
+
+    var a = el('a', 'act link', '↗ 이슈로 자동 실행');
+    a.href = issueUrl(it, { shorts: true, carousel: true });
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.title = 'GitHub 이슈를 열어 클로드 코드가 바로 작업하게 합니다 (제출 한 번 필요)';
+    bar.appendChild(a);
+
+    return bar;
   }
 
   var state = { cat: '전체', data: null };
@@ -57,6 +194,7 @@
       var hooks = el('div', 'hooks');
       addHooks(hooks, it);
       if (hooks.childNodes.length) c.appendChild(hooks);
+      c.appendChild(actionBar(it));
       box.appendChild(c);
     });
   }
@@ -69,7 +207,7 @@
     var box = document.getElementById('chips');
     box.innerHTML = '';
     cats.forEach(function (c) {
-      var b = el('button', 'chip' + (c === state.cat ? ' on' : ''), c);
+      var b = el('button', 'chip' + (c === state.cat ? ' on ' : ''), c);
       b.type = 'button';
       b.addEventListener('click', function () {
         state.cat = c;
@@ -90,13 +228,7 @@
       b.appendChild(el('span', null, pair[1]));
       b.title = '클릭하면 복사됩니다';
       b.addEventListener('click', function () {
-        var t = pair[1];
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(t).then(function () {
-            b.style.background = '#e4f4ec';
-            setTimeout(function () { b.style.background = ''; }, 900);
-          });
-        }
+        copyText(pair[1], b, '복사됨 ✓');
       });
       container.appendChild(b);
     });
@@ -127,6 +259,7 @@
       var hooks = el('div', 'hooks');
       addHooks(hooks, it);
       if (hooks.childNodes.length) card.appendChild(hooks);
+      card.appendChild(actionBar(it));
       var src = el('div', 'src');
       if (it.source) src.appendChild(el('span', null, '출처 · ' + it.source));
       if (it.url) {
@@ -181,7 +314,7 @@
     });
   }
 
-  fetch('data.json?v=20261215a')
+  fetch('data.json?v=20261216a')
     .then(function (r) { return r.json(); })
     .then(render)
     .catch(function () {
