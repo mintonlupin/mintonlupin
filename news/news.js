@@ -30,20 +30,20 @@
   }
 
   var SPEC_SHORTS = [
-    'A) 숏폼 (모션그래픽 · 9:16 · 30초)',
+    'A) 숏폼 (모션그래픽 · 1080×1920 · 30~45초)',
     '- 출력: output/<YYYY-MM-DD>-<id>/shorts/script.md, render.py, 결과 mp4',
-    '- render.py: Pillow 로 카드 이미지 생성 → ffmpeg 로 1080x1920 30fps mp4 합성',
-    '- 구성: 0~3초 훅(후킹 제목 그대로) / 3~24초 핵심 3장면 / 25~30초 마무리 카드(출처 표기)',
-    '- 자막 8자 이내, Pretendard 굵은 글씨, 레드 또는 불꽃 테두리, 배경은 채널 그린(#0b7d55) 계열',
-    '- 원본 클립이 있으면 올린 순서 그대로 사용'
+    '- render.py: Pillow 로 모션 카드 프레임 생성 → ffmpeg 로 1080×1920 30fps mp4 합성',
+    '- 안전 영역(필수): 3사 공통 안전 박스(x 120~888, y 288~1248) 안에만 배치 — 상단에 잘리지 않게 정중앙(x=504, y=768) 정렬',
+    '- 컬러(4색): 화이트(#FFFFFF) 바탕 / 블랙(#111111) 글자·테두리 / 민트(#76DEC8) 포인트 / 레드(#E03E3E) 경고·취소선 전용',
+    '- 구성: 0~3초 훅 / 핵심 3장면 / 마무리·출처, 자막 8자 이내'
   ].join('\n');
 
   var SPEC_CAROUSEL = [
     'B) 캐러셀 (1080×1350 · 6장)',
     '- 출력: output/<YYYY-MM-DD>-<id>/carousel/cards.html, card-1..6.png, captions.md',
-    '- 카드: 1 표지(후킹 제목) / 2~5 본문(사실·수치·맥락) / 6 마무리(요약 + 출처 + 저장 유도)',
-    '- 각 카드 본문 60자 이내, 숫자는 크게. 브랜드 그린 + 레드 포인트',
-    '- captions.md: 인스타 캡션 + 해시태그 3세트'
+    '- 여백·정렬: 상하 80px · 좌우 72px 이상 비우고 모든 요소(아이콘·텍스트·이미지) 정중앙 배치',
+    '- 카드: 1 표지(후킹 제목) / 2~5 본문(장당 60자 이내, 숫자 크게) / 6 마무리(요약 + 출처 + 저장 유도)',
+    '- 컬러: 민트(#76DEC8)·블랙(#111111)·화이트(#FFFFFF), 경고만 레드(#E03E3E). captions.md 에 해시태그 5개'
   ].join('\n');
 
   function cmdFor(it) {
@@ -63,7 +63,7 @@
     lines.push('');
     lines.push('저장소: https://github.com/' + REPO);
     lines.push('소식 페이지: ' + SITE);
-    lines.push('작업 지시서: .claude/commands/make-news.md (반드시 먼저 읽을 것)');
+    lines.push('디자인 가이드: CLAUDE.md 및 .claude/commands/make-news.md (반드시 먼저 읽을 것)');
     lines.push('데이터: news/data.json 의 items 중 id="' + it.id + '"');
     lines.push('');
     lines.push('[소식]');
@@ -337,7 +337,7 @@
     });
   }
 
-  fetch('data.json?v=20261216b')
+  fetch('data.json?v=20261216c')
     .then(function (r) { return r.json(); })
     .then(render)
     .catch(function () {
