@@ -83,7 +83,8 @@
     lines.push('- 데이터에 없는 사실을 새로 만들지 말 것. 확인 못 한 수치는 "확인 필요"로 표기.');
     lines.push('- 3×15점제는 국제대회 규정으로만 표기하고 국내 동호인 대회 규정과 섞지 말 것.');
     lines.push('- 안세영·선수 관련 표현은 사실만. 비하·조롱·추측 금지.');
-    lines.push('- 완료 후 output/ 경로 두 개와 한 줄 요약을 보고.');
+    lines.push('- [자료 수집] 소식 원문(url)·공식 사이트(BWF·협회)·무료 스톡에서 관련 사진·영상 클립을 직접 검색·수집해 output/<YYYY-MM-DD>-<id>/assets/ 에 저장하고 숏폼·캐러셀에 반영(출처 표기, 없으면 모션그래픽 대체).
+- 완료 후 output/ 경로 두 개와 한 줄 요약을 보고.');
     return lines.join('\n');
   }
 
@@ -337,7 +338,7 @@
     });
   }
 
-  fetch('data.json?v=20261216c')
+  fetch('data.json?v=20261216d')
     .then(function (r) { return r.json(); })
     .then(render)
     .catch(function () {
